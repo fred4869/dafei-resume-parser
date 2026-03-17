@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>达飞简历解析工作台</title>
+    <link rel="stylesheet" href="./styles.css?v=20260317-34" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <nav class="topbar">
+          <div class="brand">
+            <span class="brand-mark">
+              <img src="./assets/cma-cgm-logo.svg" alt="CMA CGM 达飞 Logo" />
+            </span>
+            <div class="brand-copy">
+              <p class="eyebrow" id="brandEyebrow">Resume Intelligence</p>
+              <h1 id="brandTitle">达飞简历解析工作台</h1>
+              <p class="brand-note" id="compactNote">使用说明：上传多份简历后，左侧切换文件，右侧独立查看和生成该文件的结果。</p>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button class="chip-btn" type="button" id="langToggleBtn">EN</button>
+            <button class="ghost-link" type="button" id="resetBtn">清空全部</button>
+          </div>
+        </nav>
+      </header>
+
+      <main id="workspace" class="workspace">
+        <div class="section-heading">
+          <p class="eyebrow" id="workspaceEyebrow">工作区</p>
+        </div>
+
+        <section class="upload-panel">
+          <div class="upload-panel-head">
+            <div>
+              <p class="eyebrow" id="uploadEyebrow">Step 1</p>
+              <h4 id="uploadTitle">上传简历</h4>
+            </div>
+            <button class="chip-btn" type="button" id="pickFileBtn">批量上传</button>
+          </div>
+
+            <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="上传简历">
+              <input id="resumeInput" type="file" accept=".pdf,.doc,.docx,.txt" multiple hidden />
+              <div class="dropzone-icon">+</div>
+              <h5 id="dropzoneTitle">拖拽多份简历到这里，或点击上传</h5>
+              <p id="dropzoneDesc">支持 PDF、DOC、DOCX、TXT。</p>
+            </div>
+
+          <div class="upload-status hidden" id="uploadStatus"></div>
+        </section>
+
+        <section class="workspace-grid">
+          <aside class="panel-card sidebar-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow" id="filesEyebrow">Step 2</p>
+                <h4 id="filesTitle">文件列表</h4>
+              </div>
+              <span class="session-pill" id="fileCount">0</span>
+            </div>
+
+            <div class="empty-state" id="emptyState">
+              <strong id="emptyStateTitle">暂无文件</strong>
+              <p id="emptyStateDesc">上传后在这里切换。</p>
+            </div>
+
+            <div class="file-list" id="fileList"></div>
+          </aside>
+
+          <section class="panel-card detail-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow" id="detailEyebrow">Step 3</p>
+                <h4 id="detailTitle">当前文件工作台</h4>
+              </div>
+              <span class="session-pill" id="detailStatus">暂无任务</span>
+            </div>
+
+            <div class="detail-empty" id="detailEmpty">
+              <strong id="detailEmptyTitle">请选择左侧文件</strong>
+              <p id="detailEmptyDesc">选中一个文件后，右侧会显示预览、模式和结果。</p>
+            </div>
+
+            <div class="detail-body hidden" id="detailBody">
+              <div class="detail-columns">
+                <div class="detail-preview">
+                  <div class="file-meta" id="fileMeta">
+                    <div>
+                      <label id="fileNameLabel">文件名</label>
+                      <strong id="fileName">-</strong>
+                    </div>
+                    <div>
+                      <label id="fileTypeLabel">文件类型</label>
+                      <strong id="fileType">-</strong>
+                    </div>
+                    <div>
+                      <label id="fileSizeLabel">文件大小</label>
+                      <strong id="fileSize">-</strong>
+                    </div>
+                  </div>
+
+                  <div class="preview-shell" id="previewShell">
+                    <iframe id="pdfPreview" title="简历预览"></iframe>
+                    <div class="preview-fallback hidden" id="previewFallback">
+                      <strong id="previewFallbackTitle">当前文件无法直接预览</strong>
+                      <p id="previewFallbackDesc">文件已上传完成，仍然可以在右侧生成解析结果。</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="detail-result">
+                  <div class="prompt-panel">
+                    <div class="mode-panel-header">
+                      <div>
+                        <strong id="modePanelTitle">输出模式</strong>
+                      </div>
+                      <button class="chip-btn" type="button" id="generateModeBtn">生成当前模式</button>
+                    </div>
+                    <div class="mode-list">
+                      <button class="mode-chip" type="button" data-mode="summary">
+                        <span class="mode-index">01</span>
+                        <span class="mode-title" id="modeSummaryTitle">信息概览</span>
+                        <span class="mode-desc" id="modeSummaryDesc">摘要、亮点、风险</span>
+                        <span class="mode-state" id="modeSummaryState">未生成</span>
+                      </button>
+                      <button class="mode-chip" type="button" data-mode="table">
+                        <span class="mode-index">02</span>
+                        <span class="mode-title" id="modeTableTitle">表格展示</span>
+                        <span class="mode-desc" id="modeTableDesc">教育、经历、技能</span>
+                        <span class="mode-state" id="modeTableState">未生成</span>
+                      </button>
+                      <button class="mode-chip" type="button" data-mode="json">
+                        <span class="mode-index">03</span>
+                        <span class="mode-title" id="modeJsonTitle">全量 JSON</span>
+                        <span class="mode-desc" id="modeJsonDesc">完整结构化输出</span>
+                        <span class="mode-state" id="modeJsonState">未生成</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="window-status" id="windowStatus">请选择一种模式。</div>
+
+                  <div class="window-result">
+                    <div class="result-floating-actions">
+                      <button class="icon-btn copy-btn" type="button" id="copyResultBtn" aria-label="复制结果" title="复制结果">
+                        <span class="copy-icon" aria-hidden="true">
+                          <span class="copy-back"></span>
+                          <span class="copy-front"></span>
+                        </span>
+                      </button>
+                      <button class="icon-btn fullscreen-btn" type="button" id="fullscreenBtn" aria-label="全屏查看" title="全屏查看">
+                        <span class="fullscreen-icon" aria-hidden="true">
+                          <span class="corner corner-tl"></span>
+                          <span class="corner corner-tr"></span>
+                          <span class="corner corner-bl"></span>
+                          <span class="corner corner-br"></span>
+                        </span>
+                      </button>
+                    </div>
+                    <div class="result-toolbar">
+                      <div>
+                        <p class="eyebrow" id="resultEyebrow">输出结果</p>
+                        <strong id="resultTitle">等待选择输出模式</strong>
+                      </div>
+                    </div>
+                    <div class="result-body is-empty" id="resultBody">当前区域用于显示该文件在所选输出模式下的解析结果。</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script src="./script.js?v=20260317-34"></script>
+  </body>
+</html>
