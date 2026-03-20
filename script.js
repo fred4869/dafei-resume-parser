@@ -234,6 +234,32 @@ function modeTitle(mode) {
   return I18N[state.lang].modeTitles[mode];
 }
 
+function getCurrentDateContext(lang = state.lang) {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const iso = `${yyyy}-${mm}-${dd}`;
+  if (lang === "zh") {
+    return [
+      `当前日期固定为 ${iso}。`,
+      "年龄必须基于出生年月日与当前日期精确计算，不能按毕业年份、工龄或推测年龄。",
+      "如果缺少年月日，禁止编造年龄；只输出“未提及”或留空。",
+      "如果只给出出生年份，不能输出精确年龄；最多输出“约X岁”且必须明确写“约”，更稳妥时输出“未提及”。",
+      "如果生日尚未到，当年年龄需要减 1。",
+      "输出前请再次自检年龄是否与当前日期一致。",
+    ].join("\n");
+  }
+  return [
+    `The current date is fixed as ${iso}.`,
+    "Any age must be calculated precisely from the date of birth against the current date, not inferred from graduation year, years of work, or guesses.",
+    'If the full birth date is missing, do not fabricate an age; output "Not mentioned" or leave it empty.',
+    'If only the birth year is available, do not output an exact age; at most output an approximate age and clearly mark it as approximate, otherwise use "Not mentioned".',
+    "If the birthday has not occurred yet this year, subtract 1 from the age.",
+    "Before returning the result, self-check that every age is consistent with the current date.",
+  ].join("\n");
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -436,6 +462,136 @@ function normalizeJsonOutput(text) {
   return trimmed;
 }
 
+function parseBirthDate(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  const match = raw.match(/(19|20)\d{2}\s*[\/\-\.年]\s*(0?[1-9]|1[0-2])\s*[\/\-\.月]\s*(0?[1-9]|[12]\d|3[01])\s*日?/);
+  if (!match) return null;
+  const year = Number(match[0].match(/(19|20)\d{2}/)?.[0]);
+  const parts = match[0].match(/\d+/g) || [];
+  if (parts.length < 3) return null;
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!year || !month || !day) return null;
+  return { year, month, day };
+}
+
+function calculateAgeFromBirthDate(birth) {
+  if (!birth) return null;
+  const now = new Date();
+  let age = now.getFullYear() - birth.year;
+  const currentMonth = now.getMonth() + 1;
+  const currentDay = now.getDate();
+  if (currentMonth < birth.month || (currentMonth === birth.month && currentDay < birth.day)) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
+
+function replaceAgeValue(line, age) {
+  if (age == null) return line;
+  return line
+    .replace(/(年龄\s*[:：]\s*)(\d{1,3})(\s*岁?)/i, `$1${age}$3`)
+    .replace(/(age\s*[:：]?\s*)(\d{1,3})(\s*(years?\s*old|yrs?\.?)?)/i, `$1${age}$3`);
+}
+
+function autoCorrectSummaryAges(text) {
+  const lines = text.split("\n");
+  let latestBirth = null;
+  const birthHints = /(出生|生日|出生日期|birth|birthday|date of birth)/i;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const parsed = parseBirthDate(line);
+    if (parsed && birthHints.test(line)) {
+      latestBirth = parsed;
+      lines[i] = replaceAgeValue(lines[i], calculateAgeFromBirthDate(parsed));
+      continue;
+    }
+
+    const lineHasAge = /(年龄|age)\s*[:：]?\s*\d{1,3}/i.test(line);
+    if (!lineHasAge) continue;
+
+    let birth = parseBirthDate(line);
+    if (!birth && latestBirth) {
+      birth = latestBirth;
+    }
+    if (!birth && i > 0 && birthHints.test(lines[i - 1])) {
+      birth = parseBirthDate(lines[i - 1]);
+    }
+    if (!birth && i + 1 < lines.length && birthHints.test(lines[i + 1])) {
+      birth = parseBirthDate(lines[i + 1]);
+    }
+    if (birth) {
+      lines[i] = replaceAgeValue(lines[i], calculateAgeFromBirthDate(birth));
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function autoCorrectTableAges(text) {
+  const blocks = text.split("\n\n");
+  return blocks
+    .map((block) => {
+      const lines = block.split("\n");
+      if (lines.length < 3) return block;
+      const tableStart = lines.findIndex((line, index) => index + 1 < lines.length && isMarkdownTableRow(line) && isMarkdownDivider(lines[index + 1]));
+      if (tableStart === -1) return block;
+
+      const header = parseMarkdownRow(lines[tableStart]).map((cell) => cell.toLowerCase());
+      const ageIndex = header.findIndex((cell) => /(年龄|^age$|age\s*\(|years? old)/i.test(cell));
+      const birthIndex = header.findIndex((cell) => /(出生|生日|出生日期|birth|birthday|date of birth|dob)/i.test(cell));
+      if (ageIndex === -1 || birthIndex === -1) return block;
+
+      const rebuilt = [...lines];
+      for (let i = tableStart + 2; i < lines.length; i += 1) {
+        if (!isMarkdownTableRow(lines[i])) break;
+        const cells = parseMarkdownRow(lines[i]);
+        const birth = parseBirthDate(cells[birthIndex]);
+        const age = calculateAgeFromBirthDate(birth);
+        if (age == null) continue;
+        cells[ageIndex] = String(age);
+        rebuilt[i] = `| ${cells.join(" | ")} |`;
+      }
+      return rebuilt.join("\n");
+    })
+    .join("\n\n");
+}
+
+function walkAndCorrectJsonAges(node) {
+  if (Array.isArray(node)) {
+    node.forEach(walkAndCorrectJsonAges);
+    return node;
+  }
+  if (!node || typeof node !== "object") {
+    return node;
+  }
+
+  const keys = Object.keys(node);
+  const birthKey = keys.find((key) => /(birth|birthday|date.?of.?birth|dob|出生|生日)/i.test(key));
+  const ageKey = keys.find((key) => /(^age$|年龄)/i.test(key));
+  if (birthKey && ageKey) {
+    const age = calculateAgeFromBirthDate(parseBirthDate(node[birthKey]));
+    if (age != null) {
+      node[ageKey] = age;
+    }
+  }
+
+  keys.forEach((key) => walkAndCorrectJsonAges(node[key]));
+  return node;
+}
+
+function autoCorrectJsonAges(text) {
+  try {
+    const parsed = JSON.parse(text);
+    walkAndCorrectJsonAges(parsed);
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return text;
+  }
+}
+
 function normalizeTableOutput(text) {
   const lines = text.split("\n");
   const blocks = [];
@@ -491,12 +647,12 @@ function normalizeOutputByMode(mode, text) {
     return text;
   }
   if (mode === "json") {
-    return normalizeJsonOutput(text);
+    return autoCorrectJsonAges(normalizeJsonOutput(text));
   }
   if (mode === "table") {
-    return normalizeTableOutput(text);
+    return autoCorrectTableAges(normalizeTableOutput(text));
   }
-  return normalizeSummaryOutput(text);
+  return autoCorrectSummaryAges(normalizeSummaryOutput(text));
 }
 
 function setUploadStatus(text, variant = "") {
@@ -812,7 +968,7 @@ async function generateSelectedFileMode() {
     const sessionId = await createSession();
     const controller = new AbortController();
     file.activeController = controller;
-    const query = `${I18N[state.lang].prompts[file.activeMode]}\n\nResume file URL: ${file.uploadedFileUrl}`;
+    const query = `${I18N[state.lang].prompts[file.activeMode]}\n\n${getCurrentDateContext()}\n\nResume file URL: ${file.uploadedFileUrl}`;
 
     const response = await fetch(`${API_BASE}/api/chatCompletion`, {
       method: "POST",
